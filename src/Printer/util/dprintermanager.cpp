@@ -16,6 +16,15 @@
 
 #include <assert.h>
 
+static bool isPermissionDeniedMessage(const std::string &message)
+{
+    return message.find("ipp error(1025") != std::string::npos
+            || message.find("ipp error(1026") != std::string::npos
+            || message.find("ipp error(1027") != std::string::npos
+            || message.find("http error(401") != std::string::npos
+            || message.find("http error(403") != std::string::npos;
+}
+
 DPrinterManager *DPrinterManager::m_self = nullptr;
 
 DPrinterManager::DPrinterManager()
@@ -124,6 +133,7 @@ QStringList DPrinterManager::getPrinterBaseInfoByName(QString printerName)
 
 bool DPrinterManager::deletePrinterByName(QString PrinterName)
 {
+    m_permissionDenied = false;
     bool bRet = false;
     try {
         auto conPtr = CupsConnectionFactory::createConnectionBySettings();
@@ -133,21 +143,27 @@ bool DPrinterManager::deletePrinterByName(QString PrinterName)
         }
     } catch (const std::runtime_error &e) {
         qCWarning(UTIL) << "Got execpt: " << QString::fromUtf8(e.what());
+        m_permissionDenied = isPermissionDeniedMessage(e.what());
         bRet = false;
     }
 
     return bRet;
 }
 
-void DPrinterManager::setPrinterShared(QString printerName, int shared)
+bool DPrinterManager::setPrinterShared(QString printerName, int shared)
 {
+    m_permissionDenied = false;
     try {
         auto conPtr = CupsConnectionFactory::createConnectionBySettings();
-        if (conPtr)
-            conPtr->setPrinterShared(printerName.toStdString().data(), shared);
+        if (!conPtr)
+            return false;
+        conPtr->setPrinterShared(printerName.toStdString().data(), shared);
+        return true;
     } catch (const std::runtime_error &e) {
         qCWarning(UTIL) << e.what();
+        m_permissionDenied = isPermissionDeniedMessage(e.what());
     }
+    return false;
 }
 
 bool DPrinterManager::isPrinterShared(QString printerName)
@@ -172,18 +188,23 @@ bool DPrinterManager::isPrinterShared(QString printerName)
     return isShared;
 }
 
-void DPrinterManager::setPrinterEnabled(QString printerName, bool enabled)
+bool DPrinterManager::setPrinterEnabled(QString printerName, bool enabled)
 {
+    m_permissionDenied = false;
     try {
         auto conPtr = CupsConnectionFactory::createConnectionBySettings();
-        if (enabled && conPtr) {
+        if (!conPtr)
+            return false;
+        if (enabled)
             conPtr->enablePrinter(printerName.toStdString().data(), "");
-        } else if (conPtr) {
+        else
             conPtr->disablePrinter(printerName.toStdString().data(), "");
-        }
+        return true;
     } catch (const std::runtime_error &e) {
         qCWarning(UTIL) << e.what();
+        m_permissionDenied = isPermissionDeniedMessage(e.what());
     }
+    return false;
 }
 
 bool DPrinterManager::isPrinterEnabled(QString printerName)
@@ -209,18 +230,23 @@ bool DPrinterManager::isPrinterEnabled(QString printerName)
     return isEnable;
 }
 
-void DPrinterManager::setPrinterAcceptJob(QString printerName, bool enabled)
+bool DPrinterManager::setPrinterAcceptJob(QString printerName, bool enabled)
 {
+    m_permissionDenied = false;
     try {
         auto conPtr = CupsConnectionFactory::createConnectionBySettings();
-        if (enabled && conPtr) {
+        if (!conPtr)
+            return false;
+        if (enabled)
             conPtr->acceptJobs(printerName.toStdString().data(), "");
-        } else if (conPtr) {
+        else
             conPtr->rejectJobs(printerName.toStdString().data(), "");
-        }
+        return true;
     } catch (const std::runtime_error &e) {
         qCCritical(UTIL) << e.what();
+        m_permissionDenied = isPermissionDeniedMessage(e.what());
     }
+    return false;
 }
 
 bool DPrinterManager::isPrinterAcceptJob(QString printerName)
@@ -246,29 +272,37 @@ bool DPrinterManager::isPrinterAcceptJob(QString printerName)
     return isAcceptJobs;
 }
 
-void DPrinterManager::setPrinterDefault(QString printerName)
+bool DPrinterManager::setPrinterDefault(QString printerName)
 {
+    m_permissionDenied = false;
     try {
         auto conPtr = CupsConnectionFactory::createConnectionBySettings();
-        if (conPtr)
-            conPtr->setDefault(printerName.toStdString().data(), "");
+        if (!conPtr)
+            return false;
+        conPtr->setDefault(printerName.toStdString().data(), "");
+        return true;
     } catch (const std::runtime_error &e) {
         qCCritical(UTIL) << e.what();
+        m_permissionDenied = isPermissionDeniedMessage(e.what());
     }
+    return false;
 }
 
 bool DPrinterManager::addPrinter(const QString &printer, const QString &info, const QString &location, const QString &device, const QString &ppdfile)
 {
+    m_permissionDenied = false;
     try {
         auto conPtr = CupsConnectionFactory::createConnectionBySettings();
-        if (conPtr)
-            conPtr->addPrinter(printer.toStdString().data(), info.toStdString().data(),
-                               location.toStdString().data(), device.toStdString().data(), ppdfile.toStdString().data(), nullptr, nullptr);
+        if (!conPtr)
+            return false;
+        conPtr->addPrinter(printer.toStdString().data(), info.toStdString().data(),
+                           location.toStdString().data(), device.toStdString().data(), ppdfile.toStdString().data(), nullptr, nullptr);
+        return true;
     } catch (const std::runtime_error &e) {
         qCWarning(UTIL) << e.what();
-        return false;
+        m_permissionDenied = isPermissionDeniedMessage(e.what());
     }
-    return true;
+    return false;
 }
 
 bool DPrinterManager::isDefaultPrinter(QString PrinterName)
@@ -407,26 +441,41 @@ bool DPrinterManager::isUserCancelAnyEnabled() const
 
 bool DPrinterManager::updateServerSetting()
 {
+    m_permissionDenied = false;
     try {
         auto conPtr = CupsConnectionFactory::createConnectionBySettings();
         if (conPtr) {
-            m_pServerSettings.updateSettings(conPtr->adminGetServerSettings());
+            map<string, string> settings = conPtr->adminGetServerSettings();
+            if (settings.empty()) {
+                qCWarning(UTIL) << "adminGetServerSettings returned no settings";
+                return false;
+            }
+            m_pServerSettings.updateSettings(settings);
             return true;
         }
-    } catch (const std::runtime_error &e) {
+    } catch (const std::exception &e) {
         qCWarning(UTIL) << e.what();
+        m_permissionDenied = isPermissionDeniedMessage(e.what());
     }
     return false;
-
 }
 
-void DPrinterManager::commit(const map<string, string> &options)
+bool DPrinterManager::commit(const map<string, string> &options)
 {
+    m_permissionDenied = false;
     try {
         m_pServerSettings.commit(g_Settings->getCupsServerHost().toLocal8Bit(), g_Settings->getCupsServerPort(), g_Settings->getCupsServerEncryption(), options);
+        return true;
     } catch (const std::runtime_error &e) {
         qCWarning(UTIL) << e.what();
+        m_permissionDenied = isPermissionDeniedMessage(e.what());
     }
+    return false;
+}
+
+bool DPrinterManager::lastErrorWasPermissionDenied() const
+{
+    return m_permissionDenied;
 }
 
 bool DPrinterManager::hasSamePrinter(const QString &printer)

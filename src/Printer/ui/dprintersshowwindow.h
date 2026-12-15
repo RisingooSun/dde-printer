@@ -324,6 +324,9 @@ private:
     * @brief         按照耗材余量加载相应的图标
     */
     QIcon getSupplyIconByLevel(int iLevel);
+    void showErrorDialog(const QString &message);
+    void showOperationError(const QString &action);
+
 private slots:
     // 添加打印机
     void addPrinterClickSlot();
@@ -426,6 +429,7 @@ private:
     QStringList m_ConfigingPrinterNameList;
 
     bool m_IsFirstShow;
+    bool m_permissionTipShown;
 
 };
 

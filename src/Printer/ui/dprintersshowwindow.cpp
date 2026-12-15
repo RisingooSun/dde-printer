@@ -95,12 +95,34 @@ DPrintersShowWindow::DPrintersShowWindow(const QString &printerName, QWidget *pa
     , m_pSettingsDialog(nullptr)
     , m_CurPrinterName(printerName)
     , m_IsFirstShow(true)
+    , m_permissionTipShown(false)
 {
     m_pPrinterManager = DPrinterManager::getInstance();
 
     initUI();
 
     initConnections();
+}
+
+void DPrintersShowWindow::showErrorDialog(const QString &message)
+{
+    DDialog dlg(this);
+    dlg.setIcon(QIcon(":/images/warning_logo.svg"));
+    dlg.setMessage(message);
+    dlg.setWordWrapMessage(true);
+    dlg.setFixedWidth(422);
+    dlg.addButton(tr("OK"), true);
+    dlg.setModal(true);
+    dlg.exec();
+}
+
+void DPrintersShowWindow::showOperationError(const QString &action)
+{
+    if (m_pPrinterManager->lastErrorWasPermissionDenied()) {
+        showErrorDialog(tr("The current user does not have permission to manage printers. Please add the user to the lpadmin group and try again."));
+    } else {
+        showErrorDialog(tr("%1 failed. Please try again later.").arg(action));
+    }
 }
 
 DPrintersShowWindow::~DPrintersShowWindow()
@@ -543,8 +565,8 @@ void DPrintersShowWindow::initConnections()
     connect(m_pSettings, &QAction::triggered, this, &DPrintersShowWindow::serverSettingsSlot);
     connect(m_pSwitchShareButton, &SwitchWidget::checkedChanged, this, [&](bool check) {
         QString printerName = m_pPrinterListView->currentIndex().data().toString();
-        m_pPrinterManager->setPrinterShared(printerName, check);
-        if (check && !(m_pPrinterManager->isSharePrintersEnabled() && m_pPrinterManager->isRemoteAnyEnabled())) {
+        bool ok = m_pPrinterManager->setPrinterShared(printerName, check);
+        if (ok && check && !(m_pPrinterManager->isSharePrintersEnabled() && m_pPrinterManager->isRemoteAnyEnabled())) {
             // 需要开启共享状态，先检查服务器配置是否开启，如果开启，直接退出。没有开启打开共享配置
             m_pPrinterManager->enableSharePrinters(true);
             m_pPrinterManager->enableRemoteAny(true);
@@ -552,10 +574,15 @@ void DPrintersShowWindow::initConnections()
             map<string, string> options;
             options.insert({CUPS_SERVER_SHARE_PRINTERS, "1"});
             options.insert({CUPS_SERVER_REMOTE_ANY, "1"});
-            m_pPrinterManager->commit(options);
+            ok = m_pPrinterManager->commit(options);
             if (!g_cupsConnection) {
                 qCInfo(COMMONMOUDLE) << "Try to restart the cups service";
             }
+        }
+        if (!ok) {
+            m_pSwitchShareButton->setChecked(!check);
+            showOperationError(tr("Setting sharing"));
+            return;
         }
 
         QTimer::singleShot(1000, [=]() {
@@ -565,7 +592,13 @@ void DPrintersShowWindow::initConnections()
     connect(m_pDefaultPrinter, &QCheckBox::stateChanged, this, [&](int state) {
         QString printerName = m_pPrinterListView->currentIndex().data().toString();
         if (state == Qt::Checked) {
-            m_pPrinterManager->setPrinterDefault(printerName);
+            if (!m_pPrinterManager->setPrinterDefault(printerName)) {
+                m_pDefaultPrinter->blockSignals(true);
+                m_pDefaultPrinter->setChecked(false);
+                m_pDefaultPrinter->blockSignals(false);
+                showOperationError(tr("Setting the default printer"));
+                return;
+            }
             m_pDefaultPrinter->setChecked(true);
             m_pDefaultPrinter->setEnabled(false);
         }
@@ -782,8 +815,10 @@ void DPrintersShowWindow::serverSettingsSlot()
     });
 
     /*打开设置界面之前先更新设置接口数据，避免外部程序修改了cups设置，导致数据不同步*/
-    if (!m_pPrinterManager->updateServerSetting())
+    if (!m_pPrinterManager->updateServerSetting()) {
+        showErrorDialog(tr("Unable to read CUPS server settings. Please make sure the CUPS service is running and the current user has administrative privileges (lpadmin group)."));
         return;
+    }
     if (m_pPrinterManager->isSharePrintersEnabled()) {
         m_pSettingsDialog->m_pCheckShared->setChecked(true);
         m_pSettingsDialog->m_pCheckIPP->setChecked(m_pPrinterManager->isRemoteAnyEnabled());
@@ -821,7 +856,8 @@ void DPrintersShowWindow::serverSettingsSlot()
     m_pPrinterManager->enableRemoteAdmin(m_pSettingsDialog->m_pCheckRemote->isChecked());
     m_pPrinterManager->enableDebugLogging(m_pSettingsDialog->m_pCheckSaveDebugInfo->isChecked());
     if (options.size() > 0) {
-        m_pPrinterManager->commit(options);
+        if (!m_pPrinterManager->commit(options))
+            showOperationError(tr("Saving server settings"));
         //触发本地cups服务启动
         if (!g_cupsConnection) {
             qCInfo(COMMONMOUDLE) << "Try to restart the cups service";
@@ -946,6 +982,8 @@ void DPrintersShowWindow::deletePrinterClickSlot()
                 // 刷新打印机列表
                 m_CurPrinterName = "";
                 refreshPrinterListView(m_CurPrinterName);
+            } else {
+                showOperationError(tr("Deleting the printer"));
             }
         }
         pDialog->deleteLater();
@@ -1033,7 +1071,15 @@ void DPrintersShowWindow::renamePrinterSlot(QStandardItem *pItem)
             return;
         bool isDefault = m_pPrinterManager->isDefaultPrinter(m_CurPrinterName);
         bool isAccept = m_pPrinterManager->isPrinterAcceptJob(m_CurPrinterName);
-        m_pPrinterManager->setPrinterEnabled(m_CurPrinterName, false);
+        if (!m_pPrinterManager->setPrinterEnabled(m_CurPrinterName, false)) {
+            m_pPrinterListView->blockSignals(true);
+            m_pPrinterModel->blockSignals(true);
+            pItem->setText(m_CurPrinterName);
+            m_pPrinterListView->blockSignals(false);
+            m_pPrinterModel->blockSignals(false);
+            showOperationError(tr("Renaming the printer"));
+            return;
+        }
 
         pDest->getPrinterInfo(info, location, deviceURI, ppdFile);
         //添加打印机失败
@@ -1044,14 +1090,25 @@ void DPrintersShowWindow::renamePrinterSlot(QStandardItem *pItem)
             m_pPrinterListView->blockSignals(false);
             m_pPrinterModel->blockSignals(false);
             qCWarning(COMMONMOUDLE) << "add printer failed";
+            showOperationError(tr("Renaming the printer"));
             return;
         }
-        m_pPrinterManager->setPrinterEnabled(newPrinterName, true);
-        if (isDefault)
-            m_pPrinterManager->setPrinterDefault(newPrinterName);
-        if (isAccept)
-            m_pPrinterManager->setPrinterAcceptJob(newPrinterName, true);
-        m_pPrinterManager->deletePrinterByName(m_CurPrinterName);
+        bool ok = m_pPrinterManager->setPrinterEnabled(newPrinterName, true);
+        if (ok && isDefault)
+            ok = m_pPrinterManager->setPrinterDefault(newPrinterName);
+        if (ok && isAccept)
+            ok = m_pPrinterManager->setPrinterAcceptJob(newPrinterName, true);
+        if (ok)
+            ok = m_pPrinterManager->deletePrinterByName(m_CurPrinterName);
+        if (!ok) {
+            m_pPrinterListView->blockSignals(true);
+            m_pPrinterModel->blockSignals(true);
+            pItem->setText(m_CurPrinterName);
+            m_pPrinterListView->blockSignals(false);
+            m_pPrinterModel->blockSignals(false);
+            showOperationError(tr("Renaming the printer"));
+            return;
+        }
 
         m_CurPrinterName = newPrinterName;
         // 刷新完成选中重命名的打印机
@@ -1190,19 +1247,25 @@ void DPrintersShowWindow::printerListWidgetItemChangedSlot(const QModelIndex &pr
         m_pLabelPrinterName->setToolTip(printerName);
 
         // 共享状态应该为打印机状态与cups服务共享状态相与结果
-        m_pPrinterManager->updateServerSetting();
+        if (!m_pPrinterManager->updateServerSetting() && !m_permissionTipShown) {
+            m_permissionTipShown = true;
+            showErrorDialog(tr("Unable to read CUPS server settings. The current user may not have permission to manage printers. Please add the user to the lpadmin group and try again."));
+        }
         bool isShared = m_pPrinterManager->isPrinterShared(printerName) && m_pPrinterManager->isSharePrintersEnabled() && m_pPrinterManager->isRemoteAnyEnabled();
         m_pSwitchShareButton->setChecked(isShared);
         m_pShareWidget->setVisible(isShared);
 
         m_pDefaultPrinter->setEnabled(true);
         bool isDefault = m_pPrinterManager->isDefaultPrinter(printerName);
+        // 仅同步界面状态，避免触发 stateChanged 中的管理操作
+        m_pDefaultPrinter->blockSignals(true);
         if (isDefault) {
             m_pDefaultPrinter->setChecked(true);
             m_pDefaultPrinter->setEnabled(false);
         } else {
             m_pDefaultPrinter->setChecked(false);
         }
+        m_pDefaultPrinter->blockSignals(false);
 
         QString location = QObject::tr(basePrinterInfo.at(0).toUtf8());
         m_pLabelLocationShow->setToolTip(location);
@@ -1242,20 +1305,28 @@ void DPrintersShowWindow::contextMenuRequested(const QPoint &point)
 void DPrintersShowWindow::listWidgetMenuActionSlot(bool checked)
 {
     QString printerName = m_pPrinterListView->currentIndex().data().toString();
-    if (sender()->objectName() == "Share") {
-        m_pPrinterManager->setPrinterShared(printerName, checked);
-    } else if (sender()->objectName() == "Enable") {
-        m_pPrinterManager->setPrinterEnabled(printerName, checked);
+    bool ok = true;
+    if (sender()->objectName() == "Enable") {
+        ok = m_pPrinterManager->setPrinterEnabled(printerName, checked);
+        if (!ok)
+            showOperationError(tr("Setting the printer"));
         //更新打印机状态信息
         printerListWidgetItemChangedSlot(m_pPrinterListView->currentIndex());
+        printerListWidgetItemChangedSlot(QModelIndex());
+        return;
+    }
+    if (sender()->objectName() == "Share") {
+        ok = m_pPrinterManager->setPrinterShared(printerName, checked);
     } else if (sender()->objectName() == "Default") {
         if (checked) {
-            m_pPrinterManager->setPrinterDefault(printerName);
+            ok = m_pPrinterManager->setPrinterDefault(printerName);
             updateDefaultPrinterIcon();
         }
     } else if (sender()->objectName() == "Accept") {
-        m_pPrinterManager->setPrinterAcceptJob(printerName, checked);
+        ok = m_pPrinterManager->setPrinterAcceptJob(printerName, checked);
     }
+    if (!ok)
+        showOperationError(tr("Setting the printer"));
     printerListWidgetItemChangedSlot(QModelIndex());
 }
 

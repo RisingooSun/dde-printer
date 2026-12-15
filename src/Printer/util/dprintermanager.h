@@ -36,17 +36,17 @@ public:
     // 根据名称删除打印机
     bool deletePrinterByName(QString PrinterName);
     // 设置共享
-    void setPrinterShared(QString printerName, int shared);
+    bool setPrinterShared(QString printerName, int shared);
     bool isPrinterShared(QString printerName);
     // 设置启用
-    void setPrinterEnabled(QString printerName, bool enabled);
+    bool setPrinterEnabled(QString printerName, bool enabled);
     bool isPrinterEnabled(QString printerName);
     // 设置接受任务
-    void setPrinterAcceptJob(QString printerName, bool enabled);
+    bool setPrinterAcceptJob(QString printerName, bool enabled);
     bool isPrinterAcceptJob(QString printerName);
 
     // 设置默认打印机
-    void setPrinterDefault(QString printerName);
+    bool setPrinterDefault(QString printerName);
     // 添加打印机
     bool addPrinter(const QString &printer, const QString &info, const QString &location, const QString &device, const QString &ppdfile);
 
@@ -83,8 +83,9 @@ public:
     * @date          2019-11-09
     */
     bool updateServerSetting();
-    void commit(const map<string, string> &options);
+    bool commit(const map<string, string> &options);
     bool hasSamePrinter(const QString &printer);
+    bool lastErrorWasPermissionDenied() const;
     QString validataName(const QString &oldPrinterName);
 
 private:
@@ -102,6 +103,7 @@ private:
     DPrinterTanslator m_translator;
     //服务器设置
     ServerSettings m_pServerSettings;
+    bool m_permissionDenied = false;
 };
 
 

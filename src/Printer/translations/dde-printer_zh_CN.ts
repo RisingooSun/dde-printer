@@ -727,6 +727,59 @@
         <source>Install Driver</source>
         <translation>安装驱动</translation>
     </message>
+    <message>
+        <location filename="../ui/dprintersshowwindow.cpp" line="122"/>
+        <source>The current user does not have permission to manage printers. Please add the user to the lpadmin group and try again.</source>
+        <translation>当前用户没有管理打印机的权限，请将用户加入 lpadmin 组后重试。</translation>
+    </message>
+    <message>
+        <location filename="../ui/dprintersshowwindow.cpp" line="124"/>
+        <source>%1 failed. Please try again later.</source>
+        <translation>%1失败，请稍后重试。</translation>
+    </message>
+    <message>
+        <location filename="../ui/dprintersshowwindow.cpp" line="584"/>
+        <source>Setting sharing</source>
+        <translation>设置共享</translation>
+    </message>
+    <message>
+        <location filename="../ui/dprintersshowwindow.cpp" line="599"/>
+        <source>Setting the default printer</source>
+        <translation>设置默认打印机</translation>
+    </message>
+    <message>
+        <location filename="../ui/dprintersshowwindow.cpp" line="819"/>
+        <source>Unable to read CUPS server settings. Please make sure the CUPS service is running and the current user has administrative privileges (lpadmin group).</source>
+        <translation>无法读取 CUPS 服务器设置，请确认 CUPS 服务正常运行，且当前用户具有管理权限（lpadmin 组）。</translation>
+    </message>
+    <message>
+        <location filename="../ui/dprintersshowwindow.cpp" line="860"/>
+        <source>Saving server settings</source>
+        <translation>保存服务器设置</translation>
+    </message>
+    <message>
+        <location filename="../ui/dprintersshowwindow.cpp" line="986"/>
+        <source>Deleting the printer</source>
+        <translation>删除打印机</translation>
+    </message>
+    <message>
+        <location filename="../ui/dprintersshowwindow.cpp" line="1080"/>
+        <location filename="../ui/dprintersshowwindow.cpp" line="1093"/>
+        <location filename="../ui/dprintersshowwindow.cpp" line="1109"/>
+        <source>Renaming the printer</source>
+        <translation>重命名打印机</translation>
+    </message>
+    <message>
+        <location filename="../ui/dprintersshowwindow.cpp" line="1252"/>
+        <source>Unable to read CUPS server settings. The current user may not have permission to manage printers. Please add the user to the lpadmin group and try again.</source>
+        <translation>无法读取 CUPS 服务器设置，当前用户可能没有管理打印机的权限。请将用户加入 lpadmin 组后重试。</translation>
+    </message>
+    <message>
+        <location filename="../ui/dprintersshowwindow.cpp" line="1312"/>
+        <location filename="../ui/dprintersshowwindow.cpp" line="1329"/>
+        <source>Setting the printer</source>
+        <translation>设置打印机</translation>
+    </message>
 </context>
 <context>
     <name>DPropertySetDlg</name>

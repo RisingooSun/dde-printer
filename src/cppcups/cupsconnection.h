@@ -46,6 +46,7 @@ public:
     void commit(const char *host_str, int port_n, int encryption_n, const map<string, string> &options);
 
 private:
+    string value(const string &name) const;
     map<string, string> settings_;
 };
 

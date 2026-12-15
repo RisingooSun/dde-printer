@@ -248,6 +248,14 @@ ServerSettings::ServerSettings()
 {
 }
 
+string ServerSettings::value(const string &name) const
+{
+    auto it = settings_.find(name);
+    if (it == settings_.end())
+        return string();
+    return it->second;
+}
+
 ServerSettings &ServerSettings::enableDebugLogging(bool enabled)
 {
     settings_[CUPS_SERVER_DEBUG_LOGGING] = enabled ? "1" : "0";
@@ -281,27 +289,27 @@ ServerSettings &ServerSettings::enableUserCancelAny(bool enabled)
 
 bool ServerSettings::isDebugLoggingEnabled() const
 {
-    return atoi(settings_.at(CUPS_SERVER_DEBUG_LOGGING).c_str()) == 1;
+    return atoi(value(CUPS_SERVER_DEBUG_LOGGING).c_str()) == 1;
 }
 
 bool ServerSettings::isRemoteAdminEnabled() const
 {
-    return atoi(settings_.at(CUPS_SERVER_REMOTE_ADMIN).c_str()) == 1;
+    return atoi(value(CUPS_SERVER_REMOTE_ADMIN).c_str()) == 1;
 }
 
 bool ServerSettings::isRemoteAnyEnabled() const
 {
-    return atoi(settings_.at(CUPS_SERVER_REMOTE_ANY).c_str()) == 1;
+    return atoi(value(CUPS_SERVER_REMOTE_ANY).c_str()) == 1;
 }
 
 bool ServerSettings::isSharePrintersEnabled() const
 {
-    return atoi(settings_.at(CUPS_SERVER_SHARE_PRINTERS).c_str()) == 1;
+    return atoi(value(CUPS_SERVER_SHARE_PRINTERS).c_str()) == 1;
 }
 
 bool ServerSettings::isUserCancelAnyEnabled() const
 {
-    return atoi(settings_.at(CUPS_SERVER_USER_CANCEL_ANY).c_str()) == 1;
+    return atoi(value(CUPS_SERVER_USER_CANCEL_ANY).c_str()) == 1;
 }
 
 void ServerSettings::updateSettings(map<string, string> set)

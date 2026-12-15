@@ -56,3 +56,13 @@ TEST_F(ut_Connection, adminGetServerSettings)
         qInfo() << "could not connect to cups server";
     }
 }
+
+TEST(ut_ServerSettings, emptySettingsShouldNotThrow)
+{
+    ServerSettings settings;
+    EXPECT_FALSE(settings.isDebugLoggingEnabled());
+    EXPECT_FALSE(settings.isRemoteAdminEnabled());
+    EXPECT_FALSE(settings.isRemoteAnyEnabled());
+    EXPECT_FALSE(settings.isSharePrintersEnabled());
+    EXPECT_FALSE(settings.isUserCancelAnyEnabled());
+}
